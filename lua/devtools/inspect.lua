@@ -104,6 +104,32 @@ function M.inspect(object, opts, current_depth)
     end
 end
 
+--- syntax highlight text with the `highlight` command
+---@param text string
+---@param language string
+function M.highlight(text, language)
+    if type(text) ~= "string" then
+        error("highlight: input is expected to be a string, did you forget a vim.inspect or json.encode?")
+    end
+    -- FYI highlight is `uv tool install`ed in my dotfiles repo
+    local command_line = "highlight --force-color --language " .. language .. " -"
+    return vim.fn.system(command_line, text)
+end
+
+--- generate a human readable lua representation of `value` and use highlight for syntax highlighting
+---@param value any - will be vim.inspect'd
+function M.highlight_inspect(value)
+    local input = vim.inspect(value)
+    return M.highlight(input, "lua")
+end
+
+--- generate a human readable JSON representation of `value` and use highlight for syntax highlighting
+---@param value any - will be json encoded
+function M.highlight_json(value)
+    local input = vim.fn.json_encode(value)
+    return M.highlight(input, "json")
+end
+
 --- generate a human readable lua representation of `value` and use bat for syntax highlighting
 ---@param value any - will be vim.inspect'd
 function M.bat_inspect(value)
