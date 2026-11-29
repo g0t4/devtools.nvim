@@ -320,7 +320,11 @@ function M.create_new_buffer()
     -- ensure listed w/ name:
     --   I want users to easily find it should they want to
     vim.api.nvim_set_option_value('buflisted', true, { buf = M.dump_bufnr })
-    vim.bo[M.dump_bufnr].filetype = 'markdown'
+    --
+    -- markdown would be nice to have but it snags and causes failures when I :Dump stuff that doesn't align well (didn't repro this but it happens when dumping pretty printed object IIRC)
+    -- also, tables work in the markdown preview mode (shows columns aligned and spaced out but often the last row or two doesn't render into the table
+    -- lets just stay away for now... if anything maybe I can build my own renderer to enhance some output from Dump?
+    -- vim.bo[M.dump_bufnr].filetype = 'markdown'
 end
 
 local function ensure_buffer_is_open()
