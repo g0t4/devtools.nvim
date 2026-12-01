@@ -13,8 +13,9 @@ tags:
 		ctags -R
 		# TODO! consider making a special tags file for consumers of this package to load with minimal (public only) symbols
 
+.PHONY: tests
 tests:
-		fd "\.tests\." | xargs -I_ nvim --headless -c 'PlenaryBustedFile _'
+		fd "_test\.lua$$" | xargs -I_ nvim --headless -c 'PlenaryBustedFile _'
 
 clean:
 		rm -f tags

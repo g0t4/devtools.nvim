@@ -38,7 +38,7 @@ describe('test using histogram diff', function()
     end)
 
     -- FYI run this file with:
-    --    nvim --headless -c 'PlenaryBustedFile lua/devtools/diff/histogram.tests.lua'
+    --    nvim --headless -c 'PlenaryBustedFile lua/devtools/diff/histogram_test.lua'
 
     it('diff stability - full example', function()
         local A = [[

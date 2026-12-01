@@ -17,7 +17,7 @@ end
 
 describe("detect_trace_type", function()
     -- only test marker detection here; full trace parsing correctness lives in the
-    -- tests specific to each parser (lua_traces.tests.lua, python_traces.tests.lua)
+    -- tests specific to each parser (lua_traces_test.lua, python_traces_test.lua)
     it("detects a lua traceback by the 'stack traceback:' marker", function()
         local lua_trace = [[
 Error detected while processing:

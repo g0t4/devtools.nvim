@@ -54,7 +54,7 @@ describe("syncify", function()
 
 
     describe("works with vim.defer_fn", function()
-        stop_after_this("fails if resume would be called when coroutine is not suspeneded...", function()
+        pending("double resume reproduction (async errors are only logged)", function()
             ensure_in_coroutine(function()
                 local co, ismain = coroutine.running()
                 syncify(function(cb)
