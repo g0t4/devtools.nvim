@@ -25,3 +25,23 @@ clean:
 # ask.tags:
 # 		ctags -R
 
+# Full-mode e2e check: run the messages terminal buffer in a real tty via tmux.
+# The tty is what makes nvim_open_term actually pump output (headless --headless
+# may not), so this is the closest we get without opening a real GUI window.
+.PHONY: e2e-messages
+e2e-messages:
+	@set -e; \
+	result=$$(mktemp -t messages-e2e); \
+	result=$$(mktemp -t messages-e2e); \
+	rm -f $$result; \
+	tmux kill-session -t messages-e2e 2>/dev/null || true; \
+	tmux new-session -d -s messages-e2e -x 120 -y 40 \
+		"sh -c 'cd $(CURDIR) && E2E_RESULT_FILE=$$result nvim --cmd \"set shortmess+=A\" -u NONE -i NONE --noplugin -c \"luafile e2e/messages_e2e.lua\"; sleep 3'"; \
+	for i in $$(seq 1 80); do \
+		if [ -s $$result ]; then break; fi; \
+		sleep 0.25; \
+	done; \
+	tmux kill-session -t messages-e2e 2>/dev/null || true; \
+	if [ ! -s $$result ]; then echo "FAIL: nvim did not write the result file"; exit 1; fi; \
+	cat $$result; echo; \
+	if grep -q '"ok":true' $$result; then echo PASS; else echo FAIL; exit 1; fi

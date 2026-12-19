@@ -46,16 +46,20 @@ describe("clear / open_append / get_ids", function()
         assert.is_true(not vim.api.nvim_buf_is_valid(old_bufnr))
         local lines = vim.api.nvim_buf_get_lines(messages.dump_bufnr, 0, -1, false)
         local joined = table.concat(lines, "\n")
-        assert.is_false(joined:find("hello-clear-test") ~= nil)
+        assert.is_false(joined:find("hello-clear-test", 1, true) ~= nil)
     end)
 
-    it("open_append keeps the buffer visible and returns the module", function()
+    it("open_append keeps the buffer visible and appends content", function()
         local ret = messages.open_append("marker-open-append")
         assert.are.equal(messages, ret)
         assert.is_true(messages.is_visible(messages.dump_bufnr))
-        -- tip: content lands via the terminal channel and is not reliably
-        -- observable synchronously in headless runs, so this only asserts the
-        -- visibility/return contract.
+        -- content lands via the terminal channel, so poll for it
+        local marker = "marker-open-append"
+        local found = vim.wait(5000, function()
+            local lines = vim.api.nvim_buf_get_lines(messages.dump_bufnr, 0, -1, false)
+            return table.concat(lines, "\n"):find(marker, 1, true) ~= nil
+        end, 50)
+        assert.is_true(found, "appended content did not land in the buffer")
     end)
 
     it("get_ids returns bufnr and a window id when visible", function()
