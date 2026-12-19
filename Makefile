@@ -32,16 +32,20 @@ clean:
 e2e-messages:
 	@set -e; \
 	result=$$(mktemp -t messages-e2e); \
-	result=$$(mktemp -t messages-e2e); \
 	rm -f $$result; \
 	tmux kill-session -t messages-e2e 2>/dev/null || true; \
 	tmux new-session -d -s messages-e2e -x 120 -y 40 \
-		"sh -c 'cd $(CURDIR) && E2E_RESULT_FILE=$$result nvim --cmd \"set shortmess+=A\" -u NONE -i NONE --noplugin -c \"luafile e2e/messages_e2e.lua\"; sleep 3'"; \
+		"sh -c 'cd $(CURDIR) && E2E_RESULT_FILE=$$result E2E_KEEP_OPEN=$$E2E_KEEP_OPEN nvim --cmd \"set shortmess+=A\" -u NONE -i NONE --noplugin -c \"luafile e2e/messages_e2e.lua\"; sleep 3'"; \
 	for i in $$(seq 1 80); do \
 		if [ -s $$result ]; then break; fi; \
 		sleep 0.25; \
 	done; \
-	tmux kill-session -t messages-e2e 2>/dev/null || true; \
+	if [ -z "$$E2E_KEEP_OPEN" ]; then \
+		tmux kill-session -t messages-e2e 2>/dev/null || true; \
+	fi; \
 	if [ ! -s $$result ]; then echo "FAIL: nvim did not write the result file"; exit 1; fi; \
 	cat $$result; echo; \
-	if grep -q '"ok":true' $$result; then echo PASS; else echo FAIL; exit 1; fi
+	if grep -q '"ok":true' $$result; then echo PASS; else echo FAIL; exit 1; fi; \
+	if [ -n "$$E2E_KEEP_OPEN" ]; then \
+		echo "e2e-messages: session left running (tmux attach -t messages-e2e)"; \
+	fi

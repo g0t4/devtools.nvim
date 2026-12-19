@@ -8,7 +8,7 @@
 --   E2E_RESULT_FILE=/tmp/out.json nvim -u NONE -i NONE -S e2e/messages_e2e.lua
 --
 -- If E2E_KEEP_OPEN is set, the window is left open after the result file is
--- written, so you can eyeball the rendered output.
+-- written, showing the rendered buffer, so you can eyeball it.
 
 local result_file = vim.env.E2E_RESULT_FILE
 if not result_file then
@@ -32,6 +32,9 @@ for _ = 1, 100 do
     end
     joined = nil
 end
+
+-- show the rendered buffer, like :Instances would
+vim.api.nvim_win_set_buf(0, messages.dump_bufnr)
 
 local result = {
     ok = joined ~= nil,
