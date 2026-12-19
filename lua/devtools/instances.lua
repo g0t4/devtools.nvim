@@ -59,6 +59,18 @@ local function table_cell(text)
     return (text:gsub("\\", "\\\\"):gsub("|", "\\|"):gsub("[\r\n]+", "<br>"))
 end
 
+--- Return "<org>/<name>" when the path is inside ~/repos/<host>/<org>/<name>, else the path unchanged.
+---@param path string
+---@return string
+function M.shorten_repo_path(path)
+    local home = vim.fn.expand("~")
+    local org, name = path:match("^" .. vim.pesc(home) .. "/repos/[^/]+/([^/]+)/([^/]+)")
+    if org and name then
+        return org .. "/" .. name
+    end
+    return path
+end
+
 --- Discover all live instances as { socket, pid }.
 function M.discover()
     local instances = {}
@@ -138,7 +150,7 @@ function M.list_instances_command()
     for _, instance in ipairs(instances) do
         probe_instance(instance, function(_, values)
             local pid = instance.pid
-            local cwd = values and values[1] or "—"
+            local cwd = values and M.shorten_repo_path(values[1]) or "—"
             local file = values and values[2] or "—"
             local here = pid == self_pid and " (here)" or ""
             local marks = {}
