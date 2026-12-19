@@ -34,3 +34,36 @@ describe("shorten_repo_path", function()
         assert.are.equal(path, instances.shorten_repo_path(path))
     end)
 end)
+
+describe("shorten_file_path", function()
+    local home = vim.fn.expand("~")
+
+    it("returns file relative to repo root", function()
+        local cwd = home .. "/repos/github/g0t4/devtools.nvim/lua/devtools"
+        local file = home .. "/repos/github/g0t4/devtools.nvim/lua/devtools/instances.lua"
+        assert.are.equal("lua/devtools/instances.lua", instances.shorten_file_path(cwd, file))
+    end)
+
+    it("returns the file unchanged outside a repo", function()
+        local cwd = "/tmp/scratch"
+        local file = "/tmp/scratch/foo.lua"
+        assert.are.equal(file, instances.shorten_file_path(cwd, file))
+    end)
+
+    it("returns the file unchanged when the file is outside the repo", function()
+        local cwd = home .. "/repos/github/g0t4/devtools.nvim"
+        local file = home .. "/other/file.lua"
+        assert.are.equal(file, instances.shorten_file_path(cwd, file))
+    end)
+
+    it("returns empty file unchanged", function()
+        local cwd = home .. "/repos/github/g0t4/devtools.nvim"
+        assert.are.equal("", instances.shorten_file_path(cwd, ""))
+    end)
+
+    it("does not treat sibling dirs as inside the repo", function()
+        local cwd = home .. "/repos/github/g0t4/devtools.nvim"
+        local file = home .. "/repos/github/g0t4/devtools.nvim-other/foo.lua"
+        assert.are.equal(file, instances.shorten_file_path(cwd, file))
+    end)
+end)

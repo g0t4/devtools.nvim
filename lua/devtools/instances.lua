@@ -59,16 +59,38 @@ local function table_cell(text)
     return (text:gsub("\\", "\\\\"):gsub("|", "\\|"):gsub("[\r\n]+", "<br>"))
 end
 
+--- Return the repo root (~/repos/<host>/<org>/<name>) for a path inside one, else nil.
+---@param path string
+---@return string?
+function M.repo_root(path)
+    local home = vim.fn.expand("~")
+    return path:match("^(" .. vim.pesc(home) .. "/repos/[^/]+/[^/]+/[^/]+)")
+end
+
 --- Return "<org>/<name>" when the path is inside ~/repos/<host>/<org>/<name>, else the path unchanged.
 ---@param path string
 ---@return string
 function M.shorten_repo_path(path)
-    local home = vim.fn.expand("~")
-    local org, name = path:match("^" .. vim.pesc(home) .. "/repos/[^/]+/([^/]+)/([^/]+)")
-    if org and name then
-        return org .. "/" .. name
+    local root = M.repo_root(path)
+    if root then
+        return root:match("/([^/]+/[^/]+)$")
     end
     return path
+end
+
+--- Return file relative to the repo root of cwd, or the file unchanged when it is not in a repo.
+---@param cwd string
+---@param file string
+---@return string
+function M.shorten_file_path(cwd, file)
+    if file == "" then
+        return file
+    end
+    local root = M.repo_root(cwd)
+    if root and (file == root or file:sub(1, #root + 1) == root .. "/") then
+        return file:sub(#root + 2)
+    end
+    return file
 end
 
 --- Discover all live instances as { socket, pid }.
@@ -145,20 +167,22 @@ function M.list_instances_command()
         messages.append("No matching instances")
         return
     end
-    messages.append("| PID | Working directory | Active file | Target |")
+    messages.append("| PID | Target | Working directory | Active file |")
     messages.append("| --- | --- | --- | --- |")
     for _, instance in ipairs(instances) do
         probe_instance(instance, function(_, values)
             local pid = instance.pid
-            local cwd = values and M.shorten_repo_path(values[1]) or "—"
+            local cwd = values and values[1] or nil
+            local cwd_display = cwd and M.shorten_repo_path(cwd) or "—"
             local file = values and values[2] or "—"
+            local file_display = values and M.shorten_file_path(cwd, file) or "—"
             local here = pid == self_pid and " (here)" or ""
             local marks = {}
             if M.is_targeted(instance.socket) then marks[#marks + 1] = "TARGET" end
             if M.is_focused(instance.socket) then marks[#marks + 1] = "focused" end
             local mark = table.concat(marks, ", ")
             messages.append(("| %s%s | %s | %s | %s |"):format(
-                pid, here, table_cell(cwd), table_cell(file), mark ~= "" and mark or "—"))
+                pid, here, mark ~= "" and mark or "—", table_cell(cwd_display), table_cell(file_display)))
         end)
     end
 end
