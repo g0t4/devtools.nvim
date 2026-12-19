@@ -55,9 +55,6 @@ local function pid_from_socket(address)
     return tonumber(address:match("/nvim%.(%d+)%.0$"))
 end
 
-local function table_cell(text)
-    return (text:gsub("\\", "\\\\"):gsub("|", "\\|"):gsub("[\r\n]+", "<br>"))
-end
 
 --- Return the repo root (~/repos/<host>/<org>/<name>) for a path inside one, else nil.
 ---@param path string
@@ -162,29 +159,55 @@ function M.list_instances_command()
     messages.header("Neovim instances")
     local self_pid = vim.fn.getpid()
     local instances = M.discover()
-    local pending = #instances
-    if pending == 0 then
+    if #instances == 0 then
         messages.append("No matching instances")
         return
     end
-    messages.append("| PID | Target | Working directory | Active file |")
-    messages.append("| --- | --- | --- | --- |")
+
+    local headers = { "PID", "Target", "Working directory", "Active file" }
+    local row_by_pid = {}
+
+    local function make_row(instance, values)
+        local pid = instance.pid
+        local cwd = values and values[1] or nil
+        local file = values and values[2] or nil
+        local is_focused = M.is_focused(instance.socket)
+        local is_self = pid == self_pid
+        local here = is_self and not is_focused and " (here)" or ""
+        local marks = {}
+        if M.is_targeted(instance.socket) then marks[#marks + 1] = "TARGET" end
+        if is_focused then marks[#marks + 1] = "focused" end
+        local mark = table.concat(marks, ", ")
+        return {
+            tostring(pid) .. here,
+            mark ~= "" and mark or "—",
+            values and cwd and M.shorten_repo_path(cwd) or "…",
+            values and file ~= nil and M.shorten_file_path(cwd, file) or "…",
+        }
+    end
+
+    local function build_table()
+        local rows = {}
+        for _, instance in ipairs(instances) do
+            local row = row_by_pid[instance.pid]
+            if row == nil then
+                -- placeholder while the probe is in flight
+                row = make_row(instance, nil)
+            end
+            table.insert(rows, row)
+        end
+        return { headers = headers, rows = rows }
+    end
+
+    local offsets = messages.append_table(build_table())
+
     for _, instance in ipairs(instances) do
         probe_instance(instance, function(_, values)
-            local pid = instance.pid
-            local cwd = values and values[1] or nil
-            local cwd_display = cwd and M.shorten_repo_path(cwd) or "—"
-            local file = values and values[2] or "—"
-            local file_display = values and M.shorten_file_path(cwd, file) or "—"
-            local is_focused = M.is_focused(instance.socket)
-            local is_self = pid == self_pid
-            local here = is_self and not is_focused and " (here)" or ""
-            local marks = {}
-            if M.is_targeted(instance.socket) then marks[#marks + 1] = "TARGET" end
-            if is_focused then marks[#marks + 1] = "focused" end
-            local mark = table.concat(marks, ", ")
-            messages.append(("| %s%s | %s | %s | %s |"):format(
-                pid, here, mark ~= "" and mark or "—", table_cell(cwd_display), table_cell(file_display)))
+            row_by_pid[instance.pid] = make_row(instance, values)
+            local updated = messages.update_table(offsets, build_table())
+            if updated ~= nil then
+                offsets = updated
+            end
         end)
     end
 end

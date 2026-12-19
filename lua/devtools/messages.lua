@@ -479,6 +479,151 @@ function M.append(...)
     return M
 end
 
+
+-- * tables: vanilla-markdown table rendering
+---@class TableData
+---@field headers? string[]
+---@field rows? string[][]
+
+---@param cell any
+---@return string
+local function escape_cell(cell)
+    return tostring(cell)
+        :gsub("\\", "\\\\")
+        :gsub("|", "\\|")
+        :gsub("[\r\n]+", "<br>")
+end
+
+--- Render a TableData to padded vanilla-markdown table lines
+---@param table_data TableData
+---@return string[]
+local function format_table_lines(table_data)
+    local headers = table_data.headers or {}
+    local rows = table_data.rows or {}
+    local col_count = math.max(#headers, 0)
+    for _, row in ipairs(rows) do
+        col_count = math.max(col_count, #row)
+    end
+
+    local widths = {}
+    for col = 1, col_count do
+        widths[col] = 3
+    end
+    for col, header in ipairs(headers) do
+        local escaped = escape_cell(header)
+        widths[col] = math.max(widths[col], #escaped)
+    end
+    for _, row in ipairs(rows) do
+        for col, cell in ipairs(row) do
+            local escaped = escape_cell(cell)
+            widths[col] = math.max(widths[col] or 3, #escaped)
+        end
+    end
+
+    local function pad(text, col)
+        local cell = escape_cell(text)
+        local padding = widths[col] - #cell
+        return cell .. (padding > 0 and string.rep(" ", padding) or "")
+    end
+
+    local lines = {}
+    local header_cells = {}
+    for col = 1, col_count do
+        header_cells[col] = pad(headers[col] or "", col)
+    end
+    table.insert(lines, "| " .. table.concat(header_cells, " | ") .. " |")
+
+    local dashes = {}
+    for col = 1, col_count do
+        dashes[col] = string.rep("-", widths[col])
+    end
+    table.insert(lines, "| " .. table.concat(dashes, " | ") .. " |")
+
+    for _, row in ipairs(rows) do
+        local cells = {}
+        for col = 1, col_count do
+            cells[col] = pad(row[col] or "", col)
+        end
+        table.insert(lines, "| " .. table.concat(cells, " | ") .. " |")
+    end
+
+    return lines
+end
+
+--- Wait for pending terminal echo (from earlier appends) to settle so table
+--- writes (direct buffer lines) don't race with it.
+local function wait_for_stable_buffer(timeout_ms)
+    if M.dump_bufnr == nil then
+        return false
+    end
+    local last = nil
+    local stable_polls = 0
+    return vim.wait(timeout_ms or 5000, function()
+        local line_count = vim.api.nvim_buf_line_count(M.dump_bufnr)
+        if line_count == last then
+            stable_polls = stable_polls + 1
+        else
+            stable_polls = 0
+            last = line_count
+        end
+        return stable_polls >= 2
+    end, 50)
+end
+
+---@param start_base0 integer
+---@param line_count integer
+---@return { lines_base0: { start_line: integer, end_line: integer }, lines_base1: { start_line: integer, end_line: integer } }
+local function table_offsets(start_base0, line_count)
+    return {
+        lines_base0 = { start_line = start_base0, end_line = start_base0 + line_count - 1 },
+        lines_base1 = { start_line = start_base0 + 1, end_line = start_base0 + line_count },
+    }
+end
+
+--- Append a table and return its line offsets (base0 and base1) for later updates.
+---@param table_data TableData
+---@return { lines_base0: { start_line: integer, end_line: integer }, lines_base1: { start_line: integer, end_line: integer } }|nil offsets, nil if buffer unavailable
+function M.append_table(table_data)
+    ensure_buffer_exists()
+    if M.dump_bufnr == nil then
+        return nil
+    end
+
+    wait_for_stable_buffer()
+    local lines = format_table_lines(table_data)
+    local start_base0 = vim.api.nvim_buf_line_count(M.dump_bufnr)
+    -- insert at the end of the buffer without going through the terminal
+    --   (direct buffer writes keep table offsets stable and allow in-place updates)
+    vim.api.nvim_buf_set_lines(M.dump_bufnr, start_base0, start_base0, false, lines)
+    scroll_to_bottom()
+
+    return table_offsets(start_base0, #lines)
+end
+
+--- Replace the existing table lines with a re-rendered version of new_table.
+---@param offsets { lines_base0: { start_line: integer, end_line: integer }, lines_base1: { start_line: integer, end_line: integer } }
+---@param new_table TableData
+---@return { lines_base0: { start_line: integer, end_line: integer }, lines_base1: { start_line: integer, end_line: integer } }|nil offsets, nil on failure
+function M.update_table(offsets, new_table)
+    if M.dump_bufnr == nil or offsets == nil then
+        return nil
+    end
+
+    wait_for_stable_buffer()
+
+    local start_base0 = offsets.lines_base0.start_line
+    local end_base0 = offsets.lines_base0.end_line
+    if start_base0 < 0 or end_base0 < start_base0 then
+        return nil
+    end
+
+    local lines = format_table_lines(new_table)
+    vim.api.nvim_buf_set_lines(M.dump_bufnr, start_base0, end_base0 + 1, false, lines)
+    scroll_to_bottom()
+
+    return table_offsets(start_base0, #lines)
+end
+
 function M.ensure_open()
     ensure_buffer_is_open()
 

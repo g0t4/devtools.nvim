@@ -69,3 +69,110 @@ describe("clear / open_append / get_ids", function()
         assert.are.equal(bufnr, vim.api.nvim_win_get_buf(window_id))
     end)
 end)
+
+describe("append_table / update_table", function()
+    it("renders a padded vanilla-markdown table and returns offsets", function()
+        local offsets = messages.append_table({
+            headers = { "PID", "Name" },
+            rows = {
+                { "1", "alice" },
+                { "22", "bo" },
+            },
+        })
+        assert.is_table(offsets)
+        -- 1 header + 1 separator + 2 rows
+        assert.are.equal(4, offsets.lines_base0.end_line - offsets.lines_base0.start_line + 1)
+        assert.are.equal(offsets.lines_base0.start_line + 1, offsets.lines_base1.start_line)
+
+        local lines = vim.api.nvim_buf_get_lines(
+            messages.dump_bufnr,
+            offsets.lines_base0.start_line,
+            offsets.lines_base0.end_line + 1,
+            false)
+        local joined = table.concat(lines, "\n")
+        -- pipes align: every table line starts and ends with "|"
+        for _, line in ipairs(lines) do
+            assert.is_true(line:match("^| ") ~= nil, "table line starts with a pipe: " .. line)
+            assert.is_true(line:match(" |$") ~= nil, "table line ends with a pipe: " .. line)
+        end
+        assert.is_true(joined:find("PID", 1, true) ~= nil)
+        assert.is_true(joined:find("alice", 1, true) ~= nil)
+        assert.is_true(joined:find("bo", 1, true) ~= nil)
+    end)
+
+    it("escapes pipes and newlines in cells", function()
+        local offsets = messages.append_table({
+            headers = { "A", "B" },
+            rows = {
+                { "x|y", "line1\nline2" },
+            },
+        })
+        local lines = vim.api.nvim_buf_get_lines(
+            messages.dump_bufnr,
+            offsets.lines_base0.start_line,
+            offsets.lines_base0.end_line + 1,
+            false)
+        local joined = table.concat(lines, "\n")
+        assert.is_true(joined:find("x\\|y", 1, true) ~= nil)
+        assert.is_true(joined:find("line1<br>line2", 1, true) ~= nil)
+    end)
+
+    it("update_table replaces the table range with new content", function()
+        local offsets = messages.append_table({
+            headers = { "PID", "Name" },
+            rows = {
+                { "1", "alice" },
+            },
+        })
+        local lines_before = vim.api.nvim_buf_line_count(messages.dump_bufnr)
+
+        local new_offsets = messages.update_table(offsets, {
+            headers = { "PID", "Name" },
+            rows = {
+                { "1", "alice" },
+                { "2", "bob" },
+                { "3", "carol" },
+            },
+        })
+        assert.is_table(new_offsets)
+
+        local lines = vim.api.nvim_buf_get_lines(
+            messages.dump_bufnr,
+            new_offsets.lines_base0.start_line,
+            new_offsets.lines_base0.end_line + 1,
+            false)
+        local joined = table.concat(lines, "\n")
+        assert.is_true(joined:find("bob", 1, true) ~= nil)
+        assert.is_true(joined:find("carol", 1, true) ~= nil)
+
+        -- range grew: 1 header + 1 separator + 3 rows = 5 lines, tail appended after
+        assert.are.equal(5, new_offsets.lines_base0.end_line - new_offsets.lines_base0.start_line + 1)
+        assert.are.equal(lines_before + 2, vim.api.nvim_buf_line_count(messages.dump_bufnr))
+    end)
+
+    it("update_table shrinks the range", function()
+        local offsets = messages.append_table({
+            headers = { "A", "B" },
+            rows = {
+                { "1", "alice" },
+                { "2", "bob" },
+                { "3", "carol" },
+            },
+        })
+        local new_offsets = messages.update_table(offsets, {
+            headers = { "A", "B" },
+            rows = {
+                { "1", "alice" },
+            },
+        })
+        assert.is_table(new_offsets)
+        assert.are.equal(3, new_offsets.lines_base0.end_line - new_offsets.lines_base0.start_line + 1)
+        local lines = vim.api.nvim_buf_get_lines(
+            messages.dump_bufnr,
+            new_offsets.lines_base0.start_line,
+            new_offsets.lines_base0.end_line + 1,
+            false)
+        local joined = table.concat(lines, "\n")
+        assert.is_true(joined:find("carol", 1, true) == nil)
+    end)
+end)
