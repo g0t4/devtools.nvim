@@ -79,7 +79,7 @@ function M.get_longest_common_subsequence_matrix(before_tokens, after_tokens)
     return cum_matrix
 end
 
-function walk_the_diff(before_tokens, after_tokens, visitor)
+local function walk_the_diff(before_tokens, after_tokens, visitor)
     local lcs_matrix = M.get_longest_common_subsequence_matrix(before_tokens, after_tokens)
 
     local num_remaining_before_tokens = #before_tokens
@@ -234,7 +234,7 @@ function M.lcs_diff_from_tokens(before_tokens, after_tokens)
         table.insert(merged, same_prefix)
     end
 
-    function merge_current_group()
+    local function merge_current_group()
         local function merge(type)
             if current_group[type .. 's'] then
                 table.insert(merged, { type, vim.iter(current_group[type .. 's']):join('') })
@@ -247,7 +247,7 @@ function M.lcs_diff_from_tokens(before_tokens, after_tokens)
         current_group = {}
     end
 
-    for _, current in pairs(token_diff) do
+    for _, current in ipairs(token_diff) do
         -- print("current", inspect(current))
         local current_type = current[1] .. 's'
         local current_token = current[2]
@@ -275,29 +275,25 @@ end
 ---@return table same_prefix, table middle, table same_suffix
 function M.split_common_prefix_and_suffix(before_tokens, after_tokens)
     -- * shared suffix first, just removing from end of table
-    local same_suffix = {}
-    while #before_tokens > 0 and #after_tokens > 0
-        and before_tokens[#before_tokens] == after_tokens[#after_tokens] do
-        table.remove(after_tokens)
-        table.insert(same_suffix, 1, table.remove(before_tokens))
+    -- Preserve the suffix-first tie break and in-place middle arrays without
+    -- shifting the rest of the array for every matched token.
+    local a, b = #before_tokens, #after_tokens
+    while a > 0 and b > 0 and before_tokens[a] == after_tokens[b] do
+        a, b = a - 1, b - 1
     end
-
-    local same_prefix = {}
-    while #before_tokens > 0 and #after_tokens > 0
-        and before_tokens[1] == after_tokens[1] do
-        -- TODO is remove at start expensive b/c it has to renumber entire list every time? is this inevitable and is it inconsequential vs LCS diffing the shared prefix? (FYI could trim only shared suffix if need be)
-        table.remove(after_tokens, 1)
-        table.insert(same_prefix, table.remove(before_tokens, 1))
+    local first = 1
+    while first <= a and first <= b and before_tokens[first] == after_tokens[first] do
+        first = first + 1
     end
-
-    local middle = { before_tokens = before_tokens, after_tokens = after_tokens }
-
-    -- TODO revisit what shape I want for output
-    --  TODO what if no shared prefix/suffix... do I want { "same", "" } or nil?
-    return
-        { 'same', vim.iter(same_prefix):join('') },
-        middle,
-        { 'same', vim.iter(same_suffix):join('') }
+    local prefix = table.concat(before_tokens, '', 1, first - 1)
+    local suffix = table.concat(before_tokens, '', a + 1)
+    local function keep_middle(tokens, last)
+        for i = first, last do tokens[i - first + 1] = tokens[i] end
+        for i = #tokens, last - first + 2, -1 do tokens[i] = nil end
+    end
+    keep_middle(before_tokens, a)
+    if before_tokens ~= after_tokens then keep_middle(after_tokens, b) end
+    return { 'same', prefix }, { before_tokens = before_tokens, after_tokens = after_tokens }, { 'same', suffix }
 end
 
 function M.get_match_matrix(before_tokens, after_tokens)

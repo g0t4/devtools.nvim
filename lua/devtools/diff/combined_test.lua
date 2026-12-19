@@ -165,7 +165,7 @@ end]]
 end)
 
 
-it("combined should allow passing new word level split w/ char by char separators too", function()
+describe("combined should allow passing new word level split w/ char by char separators too", function()
     it("test rename with dot notation", function()
         local before_rename_text = [[
 local pps = math.floor(sse.timings.predicted_per_second * 10 + 0.5) / 10
@@ -192,5 +192,34 @@ log:info("Tokens/sec: ", pps, " predicted n: ", sse_parsed.timings.predicted_n)]
         }
 
         should.be_same(expected_groups, combined_diff)
+    end)
+end)
+
+describe('word diff invariants', function()
+    it('keeps every highlighted chunk valid UTF-8', function()
+        should.be_same({ { '=', 'caf' }, { '-', 'é' }, { '+', 'è' }, { '=', '\n' } },
+            combined.combined_word_diff('café', 'cafè'))
+    end)
+
+    it('does not add more line endings when reusing the same groups', function()
+        local groups = { { { '=', 'anchor' } } }
+        for _ = 1, 2 do
+            should.be_same({ { '=', 'anchor\n' } }, combined.step3_final_aggregate_and_standardize(groups))
+        end
+    end)
+
+    it('reconstructs both sides including one implicit terminator per logical line', function()
+        local samples = { '', ' ', '\n', 'a\nb\n', 'a\na', 'a\n\nb', '🙂\t x  ', string.rep('x ', 1100) }
+        for _, a in ipairs(samples) do
+            for _, b in ipairs(samples) do
+                local left, right = {}, {}
+                for _, part in ipairs(combined.combined_word_diff(a, b)) do
+                    if part[1] ~= '+' then left[#left + 1] = part[2] end
+                    if part[1] ~= '-' then right[#right + 1] = part[2] end
+                end
+                should.be_same(a .. '\n', table.concat(left))
+                should.be_same(b .. '\n', table.concat(right))
+            end
+        end
     end)
 end)

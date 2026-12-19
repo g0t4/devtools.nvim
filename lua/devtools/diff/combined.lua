@@ -21,7 +21,7 @@ function M.step2_lcs_diffs(histogram_line_diff, split_func)
     local current_group = {}
     local groups = {}
 
-    function process_group()
+    local function process_group()
         -- * empty groups
         if current_group['='] == nil
             and current_group['-'] == nil
@@ -65,8 +65,18 @@ function M.step2_lcs_diffs(histogram_line_diff, split_func)
                 return line .. '\n'
             end)
             :join('')
-        local lcs_diff = weslcs.lcs_diff_from_text(before_text_string, after_text_string, split_func)
-        table.insert(groups, lcs_diff)
+        -- Keep huge, wholly changed hunks from allocating an unbounded
+        -- quadratic matrix in Neovim. Preserve both sides verbatim.
+        local split = split_func or splitter.split_on_whitespace
+        local before, after = split(before_text_string), split(after_text_string)
+        if #before * #after > 4000000 or #before == 0 or #after == 0 then
+            local changes = {}
+            if #dels > 0 then changes[#changes + 1] = { 'del', before_text_string } end
+            if #adds > 0 then changes[#changes + 1] = { 'add', after_text_string } end
+            table.insert(groups, changes)
+        else
+            table.insert(groups, weslcs.lcs_diff_from_tokens(before, after))
+        end
         -- FYI get_diff (lcs) aggregates consecutive tokens of the same type
         --  so, the result here is ready to be turned into extmarks (for the LCS diff'd lines)
     end
@@ -107,7 +117,7 @@ function M.step3_final_aggregate_and_standardize(groups)
             -- print("  text", inspect(text))
             -- add any missing implicit newlines
             if text[1] == '=' then
-                text[2] = text[2] .. '\n'
+                text = { '=', text[2] .. '\n' }
                 -- FYI could leave checks for =/+/- but I already mapped those in step 2 to include explicit newlines
             end
 

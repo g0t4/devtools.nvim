@@ -1,95 +1,63 @@
 local M = {}
 
-local function build_histogram(seq)
+local function counts(lines, first, last)
     local hist = {}
-    for _, token in ipairs(seq) do
+    for i = first, last do
+        local token = lines[i]
         hist[token] = (hist[token] or 0) + 1
     end
     return hist
 end
 
-local function find_rarest_common_token(a, hist_a, hist_b)
-    local min_count, rare_token = math.huge, nil
-    local already_seen = {}
-    for _, token in ipairs(a) do
-        if hist_b[token] and not already_seen[token] then
-            local count = hist_a[token] + hist_b[token]
-            if count < min_count then
-                min_count, rare_token = count, token
+-- Keep the first occurrence on each side when frequencies tie.
+local function anchor(a, lo, hi, b, start, stop)
+    local left, right = counts(a, lo, hi), counts(b, start, stop)
+    local best, index = math.huge, nil
+    for i = lo, hi do
+        local token = a[i]
+        if right[token] then
+            local score = left[token] + right[token]
+            if score < best then
+                best, index = score, i
+                if best == 2 then break end
             end
-            already_seen[token] = true
         end
     end
-    return rare_token
+    if index then
+        for j = start, stop do
+            if b[j] == a[index] then return index, j end
+        end
+    end
 end
 
----@param a string
----@param b string
----@return table<string, table<string, string>>
 function M.split_then_diff_lines(a, b)
-    -- PRN add split for other token types?
-    local a_lines = vim.split(a, '\n')
-    local b_lines = vim.split(b, '\n')
-    return M.diff(a_lines, b_lines)
+    return M.diff(vim.split(a, '\n'), vim.split(b, '\n'))
 end
 
----@param a string[]
----@param b string[]
----@return table<string, table<string, string>>
+--- Work on ranges. Copying recursive slices with unpack hits LuaJIT's
+--- return-value limit on large buffers and exhausts the stack on long runs.
 function M.diff(a, b, diffs)
     diffs = diffs or {}
-
-    -- nothing to compare on at least one side
-    if #a == 0 then
-        for _, token in ipairs(b) do
-            table.insert(diffs, { '+', token })
+    local pending = { { 1, #a, 1, #b } }
+    while #pending > 0 do
+        local lo, hi, start, stop = unpack(table.remove(pending))
+        while lo <= hi and start <= stop and a[lo] == b[start] do
+            diffs[#diffs + 1] = { '=', a[lo] }
+            lo, start = lo + 1, start + 1
         end
-        return diffs
-    elseif #b == 0 then
-        for _, token in ipairs(a) do
-            table.insert(diffs, { '-', token })
+        local i, j
+        if lo <= hi and start <= stop then
+            i, j = anchor(a, lo, hi, b, start, stop)
         end
-        return diffs
-    end
-
-    local hist_a = build_histogram(a)
-    local hist_b = build_histogram(b)
-    -- print('hist_a')
-    -- vim.print(hist_a)
-    -- print('hist_b')
-    -- vim.print(hist_b)
-
-    local rarest_token = find_rarest_common_token(a, hist_a, hist_b)
-    -- print("rarest_token '" .. tostring(rarest_token) .. "'")
-
-    if not rarest_token then
-        -- fallback: all tokens changed
-        for _, tokens in ipairs(a) do table.insert(diffs, { '-', tokens }) end
-        for _, tokens in ipairs(b) do table.insert(diffs, { '+', tokens }) end
-        return diffs
-    end
-
-    -- find first match of token in both a and b
-    local index_first_match_a, index_first_match_b
-    for index, token in ipairs(a) do
-        if token == rarest_token then
-            index_first_match_a = index
-            break
+        if i then
+            -- The second range begins with the matching anchor.
+            pending[#pending + 1] = { i, hi, j, stop }
+            pending[#pending + 1] = { lo, i - 1, start, j - 1 }
+        else
+            for k = lo, hi do diffs[#diffs + 1] = { '-', a[k] } end
+            for k = start, stop do diffs[#diffs + 1] = { '+', b[k] } end
         end
     end
-    for index, token in ipairs(b) do
-        if token == rarest_token then
-            index_first_match_b = index
-            break
-        end
-    end
-
-    -- recursively diff before and after
-    M.diff({ unpack(a, 1, index_first_match_a - 1) }, { unpack(b, 1, index_first_match_b - 1) }, diffs)
-    table.insert(diffs, { '=', rarest_token })
-    M.diff({ unpack(a, index_first_match_a + 1) }, { unpack(b, index_first_match_b + 1) }, diffs)
-    -- TODO recursive is likely a problem here
-
     return diffs
 end
 

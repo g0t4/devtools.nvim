@@ -3,7 +3,6 @@ local histogram = require('devtools.diff.histogram')
 local inspect = require('devtools.inspect')
 local splitter = require('devtools.diff.splitter')
 local describe = require('devtools.tests.describe')
-local only = require('devtools.tests.only')
 
 describe('test using histogram diff', function()
     it('with lines', function()
@@ -78,7 +77,7 @@ describe('test using histogram diff', function()
         should.be_same(expected_diff, diff)
     end)
 
-    only('diff stability - first line only', function()
+    it('diff stability - first line only', function()
         local A = [[
             local function foo()]]
         local B = [[
@@ -132,4 +131,18 @@ describe('test using histogram diff', function()
         }
         should.be_same(expected_diff, diff)
     end)
+end)
+
+it('handles large buffers and repeated lines without recursive unpack', function()
+    local a, b = {}, {}
+    for i = 1, 10000 do a[i], b[i] = 'end', 'end' end
+    b[5000] = 'new'
+    local diff = histogram.diff(a, b)
+    local left, right = {}, {}
+    for _, change in ipairs(diff) do
+        if change[1] ~= '+' then left[#left + 1] = change[2] end
+        if change[1] ~= '-' then right[#right + 1] = change[2] end
+    end
+    should.be_same(a, left)
+    should.be_same(b, right)
 end)

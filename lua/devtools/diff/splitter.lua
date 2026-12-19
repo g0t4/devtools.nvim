@@ -70,12 +70,15 @@ local function split_separators_char_by_char(text, separator_pattern, skip_separ
             -- insert the word:
             table.insert(parts, text:sub(word_start, position - 1))
         else
-            -- print('b: "' .. char .. '"')
-            if not skip_separator then
-                -- insert separator
-                table.insert(parts, char)
-            end
+            -- Keep each UTF-8 separator intact across highlight boundaries.
+            local start = position
             position = position + 1
+            while position <= text_length and text:byte(position) >= 128 and text:byte(position) < 192 do
+                position = position + 1
+            end
+            if not skip_separator then
+                table.insert(parts, text:sub(start, position - 1))
+            end
         end
     end
 
