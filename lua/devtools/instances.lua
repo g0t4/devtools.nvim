@@ -1,19 +1,17 @@
---- Instance registry + active-instance targeting.
+--- Instance registry + focused-instance resolution.
 ---
 --- Rooted in two ideas:
 ---   1. RunEverywhere's discovery -- find every running Neovim instance by
 ---      globbing its RPC sockets (each embeds the pid).
 ---   2. FocusGained tracking -- know which instance is currently focused.
 ---
---- Combined: a live registry of instances, plus an *active target* that
---- defaults to the focused one but can be pinned to ANY instance (by pid or
---- working directory). External tools (e.g. the Stream Deck plugin) read the
---- resolved target socket to send a command to exactly one instance.
+--- Combined: a live registry of instances, plus the socket of the instance
+--- currently in focus. External tools (e.g. the Stream Deck plugin) read
+--- the focused-instance socket to send a command to it.
 local M = {}
 
 local DATA_DIR = vim.fn.stdpath("data") .. "/ask-openai"
 local FOCUSED_FILE = DATA_DIR .. "/focused.sock"
-local TARGET_FILE = DATA_DIR .. "/target.sock"
 
 local function write_file(path, content)
     vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
@@ -35,7 +33,7 @@ local function read_file(path)
 end
 
 --- * idea #2: focus tracking
---- The focused instance writes its socket so the target can follow focus.
+--- The focused instance writes its socket so external tools can reach it.
 local function write_focused()
     local servername = vim.v.servername
     if servername and servername ~= "" then
@@ -54,7 +52,6 @@ end
 local function pid_from_socket(address)
     return tonumber(address:match("/nvim%.(%d+)%.0$"))
 end
-
 
 --- Return the repo root (~/repos/<host>/<org>/<name>) for a path inside one, else nil.
 ---@param path string
@@ -103,7 +100,7 @@ function M.discover()
 end
 
 --- Probe an instance for its working directory and active file.
---- Calls callback(socket, pid, { cwd, file }) on success.
+--- Calls callback(instance, values) on success.
 local function probe_instance(instance, callback)
     -- Lua expression run in the target instance (luaeval takes an expression,
     -- not a chunk, so no `return`); returns cwd + active file as an array.
@@ -125,27 +122,9 @@ local function probe_instance(instance, callback)
         end))
 end
 
---- The resolved target socket: a pinned target wins, else the focused instance.
-function M.target_socket()
-    return read_file(TARGET_FILE) or read_file(FOCUSED_FILE)
-end
-
-function M.current_socket()
+--- The socket of the focused instance; the one external tools should send to.
+function M.focused_socket()
     return read_file(FOCUSED_FILE)
-end
-
---- Pin the target to a specific socket.
-function M.set_target(socket)
-    write_file(TARGET_FILE, socket)
-end
-
---- Clear the pin; the target reverts to the focused instance.
-function M.clear_target()
-    os.remove(TARGET_FILE)
-end
-
-function M.is_targeted(socket)
-    return read_file(TARGET_FILE) == socket
 end
 
 function M.is_focused(socket)
@@ -164,7 +143,7 @@ function M.list_instances_command()
         return
     end
 
-    local headers = { "PID", "Target", "Working directory", "Active file" }
+    local headers = { "PID", "Status", "Working directory", "Active file" }
     local row_by_pid = {}
 
     local function make_row(instance, values)
@@ -175,7 +154,6 @@ function M.list_instances_command()
         local is_self = pid == self_pid
         local here = is_self and not is_focused and " (here)" or ""
         local marks = {}
-        if M.is_targeted(instance.socket) then marks[#marks + 1] = "TARGET" end
         if is_focused then marks[#marks + 1] = "focused" end
         local mark = table.concat(marks, ", ")
         return {
@@ -212,66 +190,6 @@ function M.list_instances_command()
     end
 end
 
---- Pin the target by pid, or the focused instance when no pid is given.
-function M.target_command(spec)
-    if spec == "" then
-        local socket = M.current_socket()
-        if socket then
-            M.set_target(socket)
-            vim.notify("Target pinned to focused instance")
-        else
-            vim.notify("No focused instance to pin", vim.log.levels.WARN)
-        end
-        return
-    end
-
-    local pid = tonumber(spec)
-    if not pid then
-        vim.notify("TargetInstance expects a pid", vim.log.levels.WARN)
-        return
-    end
-
-    local found
-    for _, instance in ipairs(M.discover()) do
-        if instance.pid == pid then
-            found = instance
-            break
-        end
-    end
-    if not found then
-        vim.notify("No instance with pid " .. pid, vim.log.levels.WARN)
-        return
-    end
-    M.set_target(found.socket)
-    vim.notify("Target pinned to instance " .. pid)
-end
-
---- Pin the target by working directory (the instance running in <dir>).
-function M.target_cwd_command(directory)
-    local real = vim.uv.fs_realpath(directory)
-    if not real then
-        vim.notify("Directory does not exist: " .. directory, vim.log.levels.WARN)
-        return
-    end
-
-    local instances = M.discover()
-    local pending = #instances
-    if pending == 0 then
-        vim.notify("No running instances", vim.log.levels.WARN)
-        return
-    end
-
-    for _, instance in ipairs(instances) do
-        probe_instance(instance, function(_, values)
-            local cwd = values[1]
-            if cwd and (cwd == real or vim.fs.relpath(real, cwd)) then
-                M.set_target(instance.socket)
-                vim.notify("Target pinned to instance " .. instance.pid .. " in " .. real)
-            end
-        end)
-    end
-end
-
 function M.setup()
     if M._setup_done then
         return
@@ -286,16 +204,6 @@ function M.setup()
     vim.api.nvim_create_user_command("Instances", M.list_instances_command, {
         nargs = 0,
         desc = "List running Neovim instances",
-    })
-    vim.api.nvim_create_user_command("TargetInstance", function(opts)
-        M.target_command(opts.args)
-    end, { nargs = "?", desc = "Pin the target to an instance (pid), default focused" })
-    vim.api.nvim_create_user_command("TargetInstanceCWD", function(opts)
-        M.target_cwd_command(opts.args)
-    end, { nargs = 1, desc = "Pin the target to the instance in a directory" })
-    vim.api.nvim_create_user_command("ClearTarget", M.clear_target, {
-        nargs = 0,
-        desc = "Revert target to the focused instance",
     })
 end
 
