@@ -176,10 +176,12 @@ function M.list_instances_command()
             local cwd_display = cwd and M.shorten_repo_path(cwd) or "—"
             local file = values and values[2] or "—"
             local file_display = values and M.shorten_file_path(cwd, file) or "—"
-            local here = pid == self_pid and " (here)" or ""
+            local is_focused = M.is_focused(instance.socket)
+            local is_self = pid == self_pid
+            local here = is_self and not is_focused and " (here)" or ""
             local marks = {}
             if M.is_targeted(instance.socket) then marks[#marks + 1] = "TARGET" end
-            if M.is_focused(instance.socket) then marks[#marks + 1] = "focused" end
+            if is_focused then marks[#marks + 1] = "focused" end
             local mark = table.concat(marks, ", ")
             messages.append(("| %s%s | %s | %s | %s |"):format(
                 pid, here, mark ~= "" and mark or "—", table_cell(cwd_display), table_cell(file_display)))
