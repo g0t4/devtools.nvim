@@ -550,6 +550,23 @@ local function format_table_lines(table_data)
     return lines
 end
 
+--- Drop trailing empty lines so the table lands directly after the content.
+local function trim_trailing_empty_lines()
+    if M.dump_bufnr == nil then
+        return
+    end
+    local line_count = vim.api.nvim_buf_line_count(M.dump_bufnr)
+    while line_count > 1 do
+        local last_line = vim.api.nvim_buf_get_lines(M.dump_bufnr, line_count - 1, line_count, false)[1]
+        if last_line == "" then
+            vim.api.nvim_buf_set_lines(M.dump_bufnr, line_count - 1, line_count, false, {})
+            line_count = line_count - 1
+        else
+            break
+        end
+    end
+end
+
 --- Wait for pending terminal echo (from earlier appends) to settle so table
 --- writes (direct buffer lines) don't race with it.
 local function wait_for_stable_buffer(timeout_ms)
@@ -590,6 +607,7 @@ function M.append_table(table_data)
     end
 
     wait_for_stable_buffer()
+    trim_trailing_empty_lines()
     local lines = format_table_lines(table_data)
     local start_base0 = vim.api.nvim_buf_line_count(M.dump_bufnr)
     -- insert at the end of the buffer without going through the terminal

@@ -180,9 +180,9 @@ function M.list_instances_command()
         local mark = table.concat(marks, ", ")
         return {
             tostring(pid) .. here,
-            mark ~= "" and mark or "—",
-            values and cwd and M.shorten_repo_path(cwd) or "…",
-            values and file ~= nil and M.shorten_file_path(cwd, file) or "…",
+            mark ~= "" and mark or "",
+            values and cwd and M.shorten_repo_path(cwd) or "",
+            values and file ~= nil and M.shorten_file_path(cwd, file) or "",
         }
     end
 
