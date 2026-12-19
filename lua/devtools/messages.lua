@@ -489,8 +489,17 @@ end
 function M.ensure_open_in_new_tab()
     ensure_buffer_exists()
 
-    if M.is_visible(M.dump_bufnr) then
+    -- If the current tab is a lone messages window, stay there.
+    local windows = vim.api.nvim_list_wins()
+    if #windows == 1 and vim.api.nvim_win_get_buf(windows[1]) == M.dump_bufnr then
         return M
+    end
+
+    -- Otherwise force the buffer into a fresh tab: close any windows showing it.
+    for _, window_id in ipairs(windows) do
+        if vim.api.nvim_win_get_buf(window_id) == M.dump_bufnr then
+            vim.api.nvim_win_close(window_id, true)
+        end
     end
 
     vim.cmd("tabnew")
