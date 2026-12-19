@@ -53,6 +53,9 @@ describe("clear / open_append / get_ids", function()
         local ret = messages.open_append("marker-open-append")
         assert.are.equal(messages, ret)
         assert.is_true(messages.is_visible(messages.dump_bufnr))
+        -- tip: content lands via the terminal channel and is not reliably
+        -- observable synchronously in headless runs, so this only asserts the
+        -- visibility/return contract.
     end)
 
     it("get_ids returns bufnr and a window id when visible", function()
