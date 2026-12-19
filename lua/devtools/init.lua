@@ -11,6 +11,7 @@ function M.setup(opts)
     lua.setup()
     notify.setup(opts and opts.notify)
     require("devtools.instances").setup()
+    require("devtools.run_everywhere").setup()
 
     if opts.no_globals then
         return

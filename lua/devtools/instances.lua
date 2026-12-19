@@ -35,6 +35,10 @@ end
 --- * idea #2: focus tracking
 --- The focused instance writes its socket so external tools can reach it.
 local function write_focused()
+    -- Headless processes must not claim focus (they have none).
+    if vim.fn.has("headless") == 1 then
+        return
+    end
     local servername = vim.v.servername
     if servername and servername ~= "" then
         write_file(FOCUSED_FILE, servername)
@@ -127,6 +131,7 @@ function M.focused_socket()
     return read_file(FOCUSED_FILE)
 end
 
+
 function M.is_focused(socket)
     return read_file(FOCUSED_FILE) == socket
 end
@@ -199,6 +204,20 @@ function M.setup()
     -- idea #2: track the focused instance.
     vim.api.nvim_create_autocmd({ "FocusGained", "VimEnter" }, {
         callback = write_focused,
+    })
+
+    -- On exit, clear the focus file only if it still points at this instance —
+    -- consumers use a missing file as "no focused instance".
+    vim.api.nvim_create_autocmd("VimLeavePre", {
+        callback = function()
+            local servername = vim.v.servername
+            if not servername or servername == "" then
+                return
+            end
+            if read_file(FOCUSED_FILE) == servername then
+                os.remove(FOCUSED_FILE)
+            end
+        end,
     })
 
     vim.api.nvim_create_user_command("Instances", M.list_instances_command, {
