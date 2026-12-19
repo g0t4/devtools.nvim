@@ -485,6 +485,20 @@ function M.ensure_open()
     return M
 end
 
+--- Open messages in a new tab only if not already open; returns M either way.
+function M.ensure_open_in_new_tab()
+    ensure_buffer_exists()
+
+    if M.is_visible(M.dump_bufnr) then
+        return M
+    end
+
+    vim.cmd("tabnew")
+    vim.api.nvim_win_set_buf(0, M.dump_bufnr)
+
+    return M
+end
+
 -- Ensure the message window is closed if open.
 function M.ensure_closed()
     -- If the buffer exists and is visible in any window, close that window.

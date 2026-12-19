@@ -158,7 +158,7 @@ end
 --- * commands
 function M.list_instances_command()
     local messages = require("devtools.messages")
-    messages.ensure_open()
+    messages.ensure_open_in_new_tab()
     messages.header("Neovim instances")
     local self_pid = vim.fn.getpid()
     local instances = M.discover()
