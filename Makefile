@@ -49,3 +49,7 @@ e2e-messages:
 	if [ -n "$$E2E_KEEP_OPEN" ]; then \
 		echo "e2e-messages: session left running (tmux attach -t messages-e2e)"; \
 	fi
+
+.PHONY: test-diff
+test-diff:
+	nvim --headless -c 'PlenaryBustedFile lua/devtools/diff/combined_test.lua' -c 'qa!'

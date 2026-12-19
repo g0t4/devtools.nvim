@@ -223,3 +223,74 @@ describe('word diff invariants', function()
         end
     end)
 end)
+
+describe('randomized diff checks', function()
+    local weslcs = require('devtools.diff.weslcs')
+    local alphabet = { 'a', ' x', 'x', 'end', '', ' ', 'é', '😺', '😻', '\t', 'a.b', '🚀' }
+
+    local function sample()
+        local lines = {}
+        for i = 1, math.random(12) do
+            lines[i] = alphabet[math.random(#alphabet)]
+        end
+        return lines
+    end
+
+    local function reconstruct(parts, separator)
+        local left, right = {}, {}
+        for _, part in ipairs(parts) do
+            local op, text = part[1], part[2]
+            assert(op == '=' or op == '-' or op == '+', 'invalid diff operation')
+            -- The inputs are valid UTF-8. With exact reconstruction, a split
+            -- code point would force a chunk to start with a continuation byte.
+            local first = text:byte()
+            assert(not first or first < 128 or first >= 192, 'split UTF-8 code point')
+            if op ~= '+' then left[#left + 1] = text end
+            if op ~= '-' then right[#right + 1] = text end
+        end
+        return table.concat(left, separator), table.concat(right, separator)
+    end
+
+    local function reference_length(a, b)
+        local rows = { [0] = {} }
+        for j = 0, #b do rows[0][j] = 0 end
+        for i = 1, #a do
+            rows[i] = { [0] = 0 }
+            for j = 1, #b do
+                rows[i][j] = a[i] == b[j] and rows[i - 1][j - 1] + 1
+                    or math.max(rows[i - 1][j], rows[i][j - 1])
+            end
+        end
+        return rows[#a][#b]
+    end
+
+    local function is_subsequence(sequence, input)
+        local next_index = 1
+        for _, line in ipairs(input) do
+            if sequence[next_index] == line then next_index = next_index + 1 end
+        end
+        return next_index > #sequence
+    end
+
+    local function check_pair(a, b)
+        local before, after = table.concat(a, '\n'), table.concat(b, '\n')
+        local left, right = reconstruct(histogram.diff(a, b), '\n')
+        assert(left == before and right == after, 'histogram reconstruction')
+        left, right = reconstruct(combined.combined_word_diff(before, after), '')
+        assert(left == before .. '\n' and right == after .. '\n', 'word diff reconstruction')
+        local sequence = weslcs.get_longest_sequence(a, b)
+        assert(#sequence == reference_length(a, b), 'incorrect LCS length')
+        assert(is_subsequence(sequence, a) and is_subsequence(sequence, b), 'invalid common subsequence')
+    end
+
+    it('replays 5000 input pairs with seed 9911', function()
+        math.randomseed(9911)
+        for i = 1, 5000 do
+            local a, b = sample(), sample()
+            local ok, err = pcall(check_pair, a, b)
+            if not ok then
+                error(('seed 9911, pair %d: %s\n%s'):format(i, err, vim.inspect({ before = a, after = b })))
+            end
+        end
+    end)
+end)
