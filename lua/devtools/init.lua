@@ -10,6 +10,7 @@ function M.setup(opts)
     nvim.setup()
     lua.setup()
     notify.setup(opts and opts.notify)
+    require("devtools.instances").setup()
 
     if opts.no_globals then
         return
